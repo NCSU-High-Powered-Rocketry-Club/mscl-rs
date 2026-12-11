@@ -1,6 +1,6 @@
 [project]
 name = "mscl-rs"
-version = "0.2.0"
+version = "0.2.1"
 description = "Parser for MicroStrain Communication Library (MSCL) packets in Rust."
 license = "MIT"
 readme = "README.md"
