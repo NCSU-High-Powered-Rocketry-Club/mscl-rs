@@ -1,0 +1,47 @@
+name: Linux release wheels
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/build-wheels-*']
+    paths: ['.github/workflows/linux-wheels.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+      - uses: PyO3/maturin-action@423a6347767a8b16e65c2a7a7042e4a921528da8
+        with:
+          target: ${{ matrix.target }}
+          manylinux: '2_28'
+          args: --locked --release --out dist -i /opt/python/cp313-cp313/bin/python /opt/python/cp314-cp314/bin/python /opt/python/cp314-cp314t/bin/python
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        with:
+          enable-cache: false
+      - name: Test each installed wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in 3.13 3.14 3.14t; do
+            abi="cp${version/./}"
+            wheel=(dist/*-"${abi}"-manylinux*.whl)
+            test "${#wheel[@]}" -eq 1
+            uv run --no-project --isolated --python "$version" --with "${wheel[0]}" --with pytest python -c "import mscl_rs, pytest, sys; assert mscl_rs.RELEASE_BUILD; assert sys._is_gil_enabled() == ('$version' != '3.14t'); raise SystemExit(pytest.main(['-q','tests/test_mock_parser.py']))"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
